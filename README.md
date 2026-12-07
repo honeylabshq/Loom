@@ -14,7 +14,7 @@ Loom and [Spip](https://github.com/honeylabshq/Spip-Go) sensors together power [
 
 ## What it does
 
-1. **Ingest**: Accepts `POST` requests with a JSON array of ECS events. Validates a Bearer token and optional sensor id header; applies per-sensor rate limits.
+1. **Ingest**: Accepts `POST` requests with a JSON array of ECS events. Validates a Bearer token and optional sensor id header; applies per-sensor rate limits. Every accepted event gets `event.ingested` (the time Loom received the batch, UTC, milliseconds) and `loom.sensor_id` (the sensor the token belongs to), overwriting any value the sensor sent under those names. An event dated more than 5 minutes after its receipt is reported in Loom's log as a sensor clock that runs ahead.
 2. **Enrich**: For each event with a source IP: looks up ASN and GeoIP (MaxMind GeoLite2) and optionally reverse DNS (PTR), then adds `source.as`, `source.geo`, and `source.domain` to the event. Preserves all other fields.
 3. **Output**: Writes one enriched event per destination: stdout (one JSON line per event), ClickHouse (HTTP INSERT), or Elasticsearch (bulk API). ClickHouse is checked at startup; each flush is logged. Optional disk outbox can spool failed ClickHouse batches and retry.
 

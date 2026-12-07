@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/honeylabshq/Loom/internal/ratelimit"
 )
@@ -43,12 +44,18 @@ func post(t *testing.T, h *Handler, body []byte, contentType string) *httptest.R
 
 func TestUDPEventsPassThroughUnchanged(t *testing.T) {
 	h := makeTestHandler(t)
+	h.Now = func() time.Time { return receivedAt }
 	var got []map[string]interface{}
 	h.ProcessBatch = func(_ string, ev []map[string]interface{}) error { got = ev; return nil }
 	want := udpEvents()
 	rec := post(t, h, mustJSON(want), "application/json")
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	// Loom's own two stamps are the only additions.
+	for _, ev := range want {
+		ev["event"].(map[string]interface{})["ingested"] = "2026-12-05T10:00:00.123Z"
+		ev["loom"] = map[string]interface{}{"sensor_id": "sensor-a"}
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("events changed in transit:\n got %v\nwant %v", got, want)
