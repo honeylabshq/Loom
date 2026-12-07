@@ -6,6 +6,8 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/honeylabshq/Loom/internal/auth"
 	"github.com/honeylabshq/Loom/internal/ratelimit"
@@ -26,10 +28,24 @@ type Handler struct {
 	// Versions records the X-Sensor-Version each authenticated sensor sends;
 	// nil records nothing.
 	Versions *SensorVersions
+	// Now is the clock the receive time comes from; nil means time.Now.
+	Now func() time.Time
+
+	skewMu     sync.Mutex
+	skewLogged map[string]time.Time
 }
+
+// skewLogEvery limits the warning about events dated ahead of their receipt
+// to one line per sensor per interval: a sensor whose clock is hours ahead
+// sends every batch that way.
+const skewLogEvery = time.Minute
 
 // ServeHTTP implements http.Handler.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	received := time.Now()
+	if h.Now != nil {
+		received = h.Now()
+	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -173,6 +189,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Metrics.AddEvents(headerSensorID, len(events))
 	}
 
+	// The receive time and the token's sensor go into every event before
+	// anything else touches it.
+	skew := stampReceipt(events, sensorID, received)
+	if skew.Ahead > 0 && h.shouldLogSkew(sensorID, received) {
+		h.Log.Warn().Str("sensor_id", sensorID).Int("ahead", skew.Ahead).Int("behind", skew.Behind).
+			Str("worst", skew.Worst.Round(time.Second).String()).
+			Msg("events dated more than 5 minutes after Loom received them: the sensor clock is ahead")
+	}
+
 	// Process (enrich + output)
 	if err := h.ProcessBatch(headerSensorID, events); err != nil {
 		h.Log.Error().Err(err).Str("sensor_id", headerSensorID).Msg("process batch")
@@ -183,8 +208,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.Log.Info().Str("sensor_id", headerSensorID).Int("events", len(events)).Msg("ingest batch ok")
+	logOK := h.Log.Info().Str("sensor_id", headerSensorID).Int("events", len(events))
+	if skew.Ahead > 0 || skew.Behind > 0 {
+		logOK = logOK.Int("dated_ahead", skew.Ahead).Int("dated_behind", skew.Behind)
+	}
+	logOK.Msg("ingest batch ok")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// shouldLogSkew reports whether sensorID's skew warning is due, and if so
+// records that it was logged at now.
+func (h *Handler) shouldLogSkew(sensorID string, now time.Time) bool {
+	h.skewMu.Lock()
+	defer h.skewMu.Unlock()
+	if last, ok := h.skewLogged[sensorID]; ok && now.Sub(last) < skewLogEvery {
+		return false
+	}
+	if h.skewLogged == nil {
+		h.skewLogged = map[string]time.Time{}
+	}
+	h.skewLogged[sensorID] = now
+	return true
 }
 
 func (h *Handler) respondErr(w http.ResponseWriter, code int, errMsg string) {
