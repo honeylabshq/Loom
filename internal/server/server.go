@@ -40,6 +40,8 @@ type Server struct {
 }
 
 // Run starts the ingest server (HTTPS) and optionally management server (HTTP on separate port).
+// When ctx ends it stops accepting, lets the requests in progress finish for at
+// most 15 seconds, and returns.
 func (s *Server) Run(ctx context.Context) error {
 	ingestRouter := chi.NewRouter()
 	if s.TrustProxyHeaders {
@@ -126,6 +128,9 @@ func (s *Server) Run(ctx context.Context) error {
 		defer cancel()
 		if err := ingestSrv.Shutdown(shutdownCtx); err != nil {
 			s.Logger.Warn().Err(err).Msg("ingest server shutdown")
+			// A request that outlasted the grace gets no answer, so its
+			// sensor sends the batch again.
+			_ = ingestSrv.Close()
 		}
 		return nil
 	case err := <-errCh:

@@ -339,7 +339,7 @@ curl -s -o /dev/null -w "%{http_code}\n" \
   -d '[{"@timestamp":"2025-02-15T12:00:00Z","event":{"id":"test-1","ingested_by":"spip"},"source":{"ip":"8.8.8.8","port":12345},"destination":{"ip":"127.0.0.1","port":8080}}]'
 ```
 
-- **204** (or 200): success.  
+- **204** (or 200): success. The same batch sent again also gets 204 and is stored once, so change `event.id` to repeat this test.  
 - **401**: wrong or missing token, or `X-Spip-ID` does not match the token’s sensor.  
 - **413**: body or batch too large.  
 - **429**: per-sensor rate limit exceeded.

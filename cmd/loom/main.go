@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -135,10 +136,14 @@ func main() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("output")
 	}
+	// afterClose runs once the output has written its buffer for the last time.
+	afterClose := func() {}
 	defer func() {
 		if err := out.Close(); err != nil {
 			log.Warn().Err(err).Msg("output close")
+			return
 		}
+		afterClose()
 	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -209,6 +214,19 @@ func main() {
 		Metrics:  ingestMetrics,
 		Versions: sensorVersions,
 	}
+	if cfg.Observability.SensorStateFile != "" {
+		takenFile := filepath.Join(filepath.Dir(cfg.Observability.SensorStateFile), "taken-batches")
+		if n, err := ingestHandler.LoadTaken(takenFile); err != nil {
+			log.Warn().Err(err).Msg("batches taken before this start are unknown; one sent again is stored again")
+		} else {
+			log.Info().Int("batches", n).Msg("batches taken before this start loaded")
+		}
+		afterClose = func() {
+			if err := ingestHandler.SaveTaken(takenFile); err != nil {
+				log.Warn().Err(err).Msg("taken batches not saved; one sent again after the restart is stored again")
+			}
+		}
+	}
 
 	srv := &server.Server{
 		IngestHandler:     ingestHandler,
@@ -242,7 +260,9 @@ func main() {
 		},
 	}
 
+	served := make(chan struct{})
 	go func() {
+		defer close(served)
 		if err := srv.Run(ctx); err != nil && err != http.ErrServerClosed {
 			log.Error().Err(err).Msg("server")
 		}
@@ -250,6 +270,9 @@ func main() {
 
 	<-ctx.Done()
 	log.Info().Msg("shutting down")
+	// The requests in progress end first. The deferred Close writes the buffer
+	// out for the last time, and an event accepted after that is lost.
+	<-served
 }
 
 // jsonHandler serves the value body() returns as JSON, for the management

@@ -76,11 +76,12 @@ func TestEventRateLimit(t *testing.T) {
 	h := makeTestHandler(t)
 	h.MaxEvents = 2
 	h.EventLimiter = ratelimit.NewEventLimiter(1, 2)
-	body := mustJSON(udpEvents())
-	if rec := post(t, h, body, "application/json"); rec.Code != http.StatusNoContent {
+	if rec := post(t, h, mustJSON(udpEvents()), "application/json"); rec.Code != http.StatusNoContent {
 		t.Fatalf("first batch: %d", rec.Code)
 	}
-	rec := post(t, h, body, "application/json")
+	next := udpEvents()
+	next[0]["message"] = "another batch, not the first one sent again"
+	rec := post(t, h, mustJSON(next), "application/json")
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("second batch: %d", rec.Code)
 	}

@@ -97,8 +97,9 @@ type LoggingConfig struct {
 type ObservabilityConfig struct {
 	MetricsEnabled bool `toml:"metrics_enabled"`
 	// SensorStateFile keeps the version each sensor reports across restarts
-	// (see ingest.SensorVersions). Empty keeps it in memory only. The
-	// directory must be writable by Loom.
+	// (see ingest.SensorVersions). The batches already taken are kept beside
+	// it, in taken-batches. Empty keeps both in memory only. The directory
+	// must be writable by Loom.
 	SensorStateFile string `toml:"sensor_state_file"`
 }
 

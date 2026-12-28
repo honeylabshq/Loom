@@ -251,9 +251,13 @@ type clickHouseWriter struct {
 	flushLog FlushLogger
 	outbox   *diskOutbox
 
-	mu              sync.Mutex
-	buf             []map[string]interface{}
-	flush           int
+	mu    sync.Mutex
+	buf   []map[string]interface{}
+	flush int
+
+	// drainMu is held by the one goroutine that empties the outbox, and guards
+	// nextRetryAt and currentBackoff.
+	drainMu         sync.Mutex
 	retryBackoff    time.Duration
 	retryMax        time.Duration
 	nextRetryAt     time.Time
@@ -403,10 +407,18 @@ func (c *clickHouseWriter) insertBatch(batch []map[string]interface{}) error {
 	return nil
 }
 
+// drainOutbox inserts the queued files, oldest first. Every request that fills
+// the buffer and the periodic flush call it; one at a time does the work, since
+// a file stays in the queue until its insert returns and a second goroutine
+// would insert it again.
 func (c *clickHouseWriter) drainOutbox() error {
 	if c.outbox == nil {
 		return nil
 	}
+	if !c.drainMu.TryLock() {
+		return nil
+	}
+	defer c.drainMu.Unlock()
 	if !c.nextRetryAt.IsZero() && time.Now().Before(c.nextRetryAt) {
 		return nil
 	}
