@@ -46,16 +46,16 @@ func TestSensorVersions_ChangesAndSince(t *testing.T) {
 	t0 := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	tick := fixedClock(v, t0)
 
-	v.Observe("spip-001", "v1-1-gaaaaaaa")
+	v.Observe("sensor-b", "v1-1-gaaaaaaa")
 	tick(time.Minute)
-	v.Observe("spip-001", "v1-1-gaaaaaaa")
+	v.Observe("sensor-b", "v1-1-gaaaaaaa")
 	s := v.Snapshot()
 	if len(s) != 1 || s[0].Version != "v1-1-gaaaaaaa" || !s[0].VersionSince.Equal(t0) || !s[0].LastSeen.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("same version again: %+v", s)
 	}
 
 	tick(time.Minute)
-	v.Observe("spip-001", "v1-2-gbbbbbbb")
+	v.Observe("sensor-b", "v1-2-gbbbbbbb")
 	s = v.Snapshot()
 	if s[0].Version != "v1-2-gbbbbbbb" || !s[0].VersionSince.Equal(t0.Add(2*time.Minute)) {
 		t.Fatalf("new version: %+v", s)
@@ -64,22 +64,22 @@ func TestSensorVersions_ChangesAndSince(t *testing.T) {
 	// A sensor that stops sending the header (an older build put back) is
 	// recorded as reporting nothing, not left on the last version it sent.
 	tick(time.Minute)
-	v.Observe("spip-001", "")
+	v.Observe("sensor-b", "")
 	if s = v.Snapshot(); s[0].Version != "" || !s[0].VersionSince.Equal(t0.Add(3*time.Minute)) {
 		t.Fatalf("header gone: %+v", s)
 	}
 
-	v.Observe("feint-001", "223cc9a")
+	v.Observe("sensor-a", "223cc9a")
 	v.Observe("", "ignored")
 	s = v.Snapshot()
-	if len(s) != 2 || s[0].SensorID != "feint-001" || s[1].SensorID != "spip-001" {
+	if len(s) != 2 || s[0].SensorID != "sensor-a" || s[1].SensorID != "sensor-b" {
 		t.Fatalf("sorted snapshot: %+v", s)
 	}
 }
 
 func TestSensorVersions_NilSafe(t *testing.T) {
 	var v *SensorVersions
-	v.Observe("spip-001", "x")
+	v.Observe("sensor-b", "x")
 	v.Save()
 	if v.Snapshot() != nil {
 		t.Fatal("nil receiver returned a snapshot")
@@ -91,7 +91,7 @@ func TestSensorVersions_PersistAcrossRestart(t *testing.T) {
 	v := NewSensorVersions(path, nil, zerolog.Nop())
 	t0 := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	fixedClock(v, t0)
-	v.Observe("spip-001", "v1-1-gaaaaaaa")
+	v.Observe("sensor-b", "v1-1-gaaaaaaa")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("a version change did not write the state file: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestSensorVersions_PersistAcrossRestart(t *testing.T) {
 	again := NewSensorVersions(path, nil, zerolog.Nop())
 	tick := fixedClock(again, t0.Add(time.Hour))
 	tick(0)
-	again.Observe("spip-001", "v1-1-gaaaaaaa")
+	again.Observe("sensor-b", "v1-1-gaaaaaaa")
 	s := again.Snapshot()
 	if len(s) != 1 || !s[0].VersionSince.Equal(t0) {
 		t.Fatalf("version_since lost over a restart: %+v", s)
@@ -123,7 +123,7 @@ func TestSensorVersions_BadStateFileStartsEmpty(t *testing.T) {
 	}
 	// A directory that cannot be written costs persistence, not ingest.
 	v := NewSensorVersions(filepath.Join(dir, "missing", "sensors.json"), nil, zerolog.Nop())
-	v.Observe("spip-001", "v1")
+	v.Observe("sensor-b", "v1")
 	if s := v.Snapshot(); len(s) != 1 {
 		t.Fatalf("unwritable path dropped the record: %+v", s)
 	}
@@ -132,8 +132,8 @@ func TestSensorVersions_BadStateFileStartsEmpty(t *testing.T) {
 func TestSensorVersions_MetricFollowsVersion(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	v := NewSensorVersions("", reg, zerolog.Nop())
-	v.Observe("spip-001", "v1")
-	v.Observe("spip-001", "v2")
+	v.Observe("sensor-b", "v1")
+	v.Observe("sensor-b", "v2")
 	families, err := reg.Gather()
 	if err != nil {
 		t.Fatal(err)
@@ -151,8 +151,8 @@ func TestSensorVersions_MetricFollowsVersion(t *testing.T) {
 			series = append(series, labels["sensor_id"]+"="+labels["version"])
 		}
 	}
-	if len(series) != 1 || series[0] != "spip-001=v2" {
-		t.Fatalf("series %v, want only spip-001=v2 (the old label must go)", series)
+	if len(series) != 1 || series[0] != "sensor-b=v2" {
+		t.Fatalf("series %v, want only sensor-b=v2 (the old label must go)", series)
 	}
 }
 

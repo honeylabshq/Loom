@@ -8,7 +8,7 @@ import (
 // Loom received it before the event counts as dated wrongly. A sensor stamps
 // @timestamp when the connection happens and ships within seconds, so five
 // minutes leaves room for batching and retries while catching a clock that is
-// off: feint-003 wrote 135 records eight hours ahead on 2026-12-05.
+// off: a sensor wrote 135 records eight hours ahead on 2026-12-05.
 const SkewTolerance = 5 * time.Minute
 
 // ingestedLayout is event.ingested's format: UTC with milliseconds, the
