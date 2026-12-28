@@ -8,6 +8,7 @@ import (
 type Metrics struct {
 	RequestsTotal *prometheus.CounterVec
 	EventsTotal   *prometheus.CounterVec
+	RepeatsTotal  *prometheus.CounterVec
 }
 
 // NewMetrics creates and registers ingest metrics. Labels must not include tokens or IPs; sensor_id is allowed.
@@ -19,9 +20,12 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		EventsTotal: prometheus.NewCounterVec(
 			prometheus.CounterOpts{Name: "loom_ingest_events_total", Help: "Total events received by sensor"},
 			[]string{"sensor_id"}),
+		RepeatsTotal: prometheus.NewCounterVec(
+			prometheus.CounterOpts{Name: "loom_ingest_repeated_batches_total", Help: "Batches a sensor sent again after Loom had taken them, answered and not stored again"},
+			[]string{"sensor_id"}),
 	}
 	if reg != nil {
-		reg.MustRegister(m.RequestsTotal, m.EventsTotal)
+		reg.MustRegister(m.RequestsTotal, m.EventsTotal, m.RepeatsTotal)
 	}
 	return m
 }
@@ -38,6 +42,13 @@ func (m *Metrics) AddEvents(sensorID string, n int) {
 		return
 	}
 	m.EventsTotal.WithLabelValues(sensorID).Add(float64(n))
+}
+
+func (m *Metrics) IncRepeats(sensorID string) {
+	if m == nil {
+		return
+	}
+	m.RepeatsTotal.WithLabelValues(sensorID).Inc()
 }
 
 func statusToString(code int) string {

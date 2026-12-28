@@ -136,3 +136,66 @@ func countSpoolFiles(t *testing.T, dir string) int {
 	}
 	return n
 }
+
+// Every request that fills the buffer drains the outbox too. While one insert
+// of a queued file is in progress a second drain must leave that file alone.
+func TestClickHouseOutbox_ConcurrentDrainsInsertAFileOnce(t *testing.T) {
+	var failInserts atomic.Bool
+	failInserts.Store(true)
+	var inserts atomic.Int64
+	inserting := make(chan struct{}, 8)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte("1"))
+			return
+		}
+		_, _ = io.Copy(io.Discard, r.Body)
+		if failInserts.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		inserts.Add(1)
+		inserting <- struct{}{}
+		<-release
+	}))
+	defer srv.Close()
+
+	w, err := NewWriter(WriterConfig{
+		Type: "clickhouse", ClickHouseURL: srv.URL, ClickHouseDatabase: "default", ClickHouseTable: "t",
+		ClickHouseOutbox: OutboxConfig{Enabled: true, Dir: t.TempDir(), MaxBytes: 1 << 20, MaxBatchSize: 100,
+			RetryBackoff: time.Nanosecond, RetryMaxBackoff: time.Nanosecond},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Write(map[string]interface{}{"event": map[string]interface{}{"id": "a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Flush(); err != nil { // refused: one file in the outbox
+		t.Fatal(err)
+	}
+	failInserts.Store(false)
+
+	done := make(chan error, 2)
+	go func() { done <- w.Flush() }()
+	<-inserting
+	go func() { done <- w.Flush() }()
+	select {
+	case <-inserting:
+		t.Error("a second drain inserts the file the first is inserting")
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+		done <- nil
+	case <-time.After(2 * time.Second):
+		t.Error("the second flush neither returned nor inserted")
+	}
+	close(release)
+	<-done
+	<-done
+	if n := inserts.Load(); n != 1 {
+		t.Errorf("one queued file was inserted %d times", n)
+	}
+}

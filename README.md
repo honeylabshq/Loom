@@ -75,6 +75,8 @@ go build -o loom ./cmd/loom
 
 Response codes: 200/204 success; 400 invalid request; 401 unauthorized; 413 payload or batch too large; 429 rate limit; 500/503 server errors.
 
+A sensor that gets no answer can send the same batch again. Loom remembers the last 20,000 batches by sensor and content, answers a repeat with 204 and stores it once. With `sensor_state_file` set it still knows them after a restart. After a crash it does not, and a batch sent again is stored again.
+
 ## Health and metrics
 
 - **Liveness:** `GET /health` or `GET /live` on the management port → 200 when the process is running.

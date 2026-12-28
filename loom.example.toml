@@ -102,5 +102,7 @@ format = "json"
 [observability]
 metrics_enabled = true
 # Keeps the version each sensor reports (X-Sensor-Version) across restarts;
-# served on the management port at /sensors. Leave unset for memory only.
+# served on the management port at /sensors. The batches already taken are kept
+# beside it in the file taken-batches, so one that is sent again after a restart
+# is not stored twice. Leave unset for memory only.
 # sensor_state_file = "/var/lib/loom-state/sensors.json"

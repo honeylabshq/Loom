@@ -33,6 +33,8 @@ type Handler struct {
 
 	skewMu     sync.Mutex
 	skewLogged map[string]time.Time
+
+	taken takenBatches
 }
 
 // skewLogEvery limits the warning about events dated ahead of their receipt
@@ -174,6 +176,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A batch sent again gets the answer its first copy earned, and is not
+	// stored again.
+	key := keyOf(sensorID, body)
+	claim, err := h.taken.claim(r.Context(), key)
+	if err != nil {
+		return // the sensor hung up while the first copy was in progress
+	}
+	if claim == nil {
+		h.Metrics.IncRequests(headerSensorID, http.StatusOK)
+		h.Metrics.IncRepeats(headerSensorID)
+		h.Log.Info().Str("sensor_id", headerSensorID).Int("events", len(events)).
+			Msg("ingest batch sent again, already taken")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	stored := false
+	defer func() { h.taken.finish(key, claim, stored) }()
+
 	if !h.EventLimiter.AllowN(headerSensorID, len(events)) {
 		h.Log.Warn().Str("sensor_id", headerSensorID).Int("events", len(events)).Msg("event rate limit exceeded (429)")
 		if h.Metrics != nil {
@@ -207,6 +227,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.respondErr(w, http.StatusInternalServerError, "internal_error")
 		return
 	}
+	stored = true
 
 	logOK := h.Log.Info().Str("sensor_id", headerSensorID).Int("events", len(events))
 	if skew.Ahead > 0 || skew.Behind > 0 {
