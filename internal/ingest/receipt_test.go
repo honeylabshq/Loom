@@ -54,9 +54,8 @@ func TestHandler_StampsReceiptOnEveryEvent(t *testing.T) {
 			t.Errorf("event %d: loom = %v, want only the token's sensor", i, loom)
 		}
 	}
-	// The sensor's self-description is kept as sent; only loom.* says who authenticated.
-	if processed[1]["observer"].(map[string]interface{})["hostname"] != "sensor-b" {
-		t.Error("observer.hostname was changed")
+	if got := processed[1]["observer"].(map[string]interface{})["hostname"]; got != "sensor-a" {
+		t.Errorf("observer.hostname = %v, want the token's sensor", got)
 	}
 }
 
