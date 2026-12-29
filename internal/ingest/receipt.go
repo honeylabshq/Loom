@@ -30,8 +30,9 @@ type receiptSkew struct {
 //   - event.ingested: the time Loom received the batch (ECS: when the event
 //     arrived in the central data store). It is taken before ClickHouse or
 //     the outbox are involved, so a database outage does not move it.
-//   - loom.sensor_id: the sensor the bearer token belongs to. observer.* is
-//     whatever the sensor says about itself; this is who authenticated.
+//   - loom.sensor_id: the sensor the bearer token belongs to.
+//   - observer.hostname, where a sensor sends one: the same name. The rest of
+//     observer.* is whatever the sensor says about itself.
 //
 // An event without @timestamp gets the receive time there too. The fields
 // travel inside the event JSON, so the ClickHouse insert (one `event`
@@ -57,6 +58,9 @@ func stampReceipt(events []map[string]interface{}, sensorID string, received tim
 			// event.ingested; loom.sensor_id below still marks it.
 		}
 		event["loom"] = map[string]interface{}{"sensor_id": sensorID}
+		if o, ok := event["observer"].(map[string]interface{}); ok && o["hostname"] != nil {
+			o["hostname"] = sensorID
+		}
 
 		raw, present := event["@timestamp"]
 		if !present {
