@@ -85,7 +85,7 @@ func TestStampReceipt_CountsEventsMoreThanFiveMinutesOff(t *testing.T) {
 		return map[string]interface{}{"@timestamp": receivedAt.Add(d).Format(time.RFC3339Nano)}
 	}
 	events := []map[string]interface{}{
-		at(8 * time.Hour),            // the case of 2026-12-05
+		at(8 * time.Hour),            // a clock hours ahead
 		at(6 * time.Minute),          // ahead
 		at(4 * time.Minute),          // inside the tolerance
 		at(-4 * time.Minute),         // inside
