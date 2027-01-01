@@ -8,10 +8,8 @@ import (
 	"testing"
 )
 
-// Real first-payloads captured by the honeypots (from honeylabs.ecs_logs), each
-// a protocol the old ClickHouse rules left unclassified. Verifies nDPI labels
-// them and that the label is stable, so a libndpi upgrade that changes a name
-// is caught here rather than silently in production.
+// Example first payloads, each of a protocol nDPI should label. Verifies that
+// the label is stable, so a libndpi upgrade that changes a name is caught here.
 func TestClassifyKnownPayloads(t *testing.T) {
 	c, err := New()
 	if err != nil {
