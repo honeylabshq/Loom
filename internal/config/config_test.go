@@ -26,8 +26,8 @@ type = "stdout"
 	}
 
 	// Provide token via env so validation passes (must be >= 32 bytes)
-	os.Setenv("LOOM_SENSOR_spip01", "test-token-that-is-long-enough-0000")
-	defer os.Unsetenv("LOOM_SENSOR_spip01")
+	os.Setenv("LOOM_SENSOR_sensor01", "test-token-that-is-long-enough-0000")
+	defer os.Unsetenv("LOOM_SENSOR_sensor01")
 
 	cfg, err := Load(cfgPath)
 	if err != nil {
@@ -48,8 +48,8 @@ type = "stdout"
 	if len(cfg.Auth.Tokens) == 0 {
 		t.Error("expected tokens from LOOM_SENSOR_ env")
 	}
-	if cfg.Auth.Tokens["test-token-that-is-long-enough-0000"] != "spip01" {
-		t.Errorf("token should map to spip01, got %q", cfg.Auth.Tokens["test-token-that-is-long-enough-0000"])
+	if cfg.Auth.Tokens["test-token-that-is-long-enough-0000"] != "sensor01" {
+		t.Errorf("token should map to sensor01, got %q", cfg.Auth.Tokens["test-token-that-is-long-enough-0000"])
 	}
 }
 

@@ -334,7 +334,7 @@ You can simulate a minimal batch without Spip (replace URL and token/sensor as n
 curl -s -o /dev/null -w "%{http_code}\n" \
   -X POST "http://127.0.0.1:8080/ingest" \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer dev-token-please-change" \
+  -H "Authorization: Bearer $LOOM_SENSOR_spip01" \
   -H "X-Spip-ID: spip01" \
   -d '[{"@timestamp":"2025-02-15T12:00:00Z","event":{"id":"test-1","ingested_by":"spip"},"source":{"ip":"8.8.8.8","port":12345},"destination":{"ip":"127.0.0.1","port":8080}}]'
 ```

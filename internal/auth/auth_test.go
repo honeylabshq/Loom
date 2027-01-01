@@ -7,7 +7,7 @@ import (
 func TestValidator_Validate(t *testing.T) {
 	tokenToSensor := map[string]string{
 		"secret-token-1": "sensor-a",
-		"secret-token-2": "vps-frankfurt-01",
+		"secret-token-2": "sensor-b",
 	}
 	v := NewValidator(tokenToSensor)
 
@@ -17,7 +17,7 @@ func TestValidator_Validate(t *testing.T) {
 		wantID string
 	}{
 		{"valid token 1", "secret-token-1", "sensor-a"},
-		{"valid token 2", "secret-token-2", "vps-frankfurt-01"},
+		{"valid token 2", "secret-token-2", "sensor-b"},
 		{"empty token", "", ""},
 		{"unknown token", "wrong-token", ""},
 		{"substring token", "secret-token-1x", ""},
